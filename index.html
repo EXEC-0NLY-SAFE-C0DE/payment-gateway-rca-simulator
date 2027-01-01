@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Gateway & RCA Simulator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="status-dot"></span>
+      <h1>PAYMENT GATEWAY &amp; RCA SIMULATOR</h1>
+      <span class="badge-env">SANDBOX // TRACEABLE</span>
+    </div>
+    <div class="topbar-actions">
+      <span class="active-trace" id="activeTraceBadge">Trace: none</span>
+      <button type="button" class="btn btn-ghost" id="btnResetAll">Reset All</button>
+    </div>
+  </header>
+
+  <!-- 3-COLUMN TOPOLOGY: MERCHANT | GATEWAY | PROVIDER -->
+  <main class="workspace">
+
+    <!-- COLUMN 1: MERCHANT / CHECKOUT -->
+    <section class="panel panel-merchant">
+      <div class="panel-header">
+        <span class="step-tag">01</span>
+        <h2>MERCHANT / CHECKOUT</h2>
+      </div>
+
+      <div class="panel-body">
+        <!-- Card Form -->
+        <div class="card-widget">
+          <div class="card-widget-top">
+            <span class="card-label">PAYMENT CARD</span>
+            <div class="card-presets">
+              <button type="button" class="preset-btn" data-pan="4276 0000 0000 1007">Visa</button>
+              <button type="button" class="preset-btn" data-pan="5469 0000 0000 2009">Mastercard</button>
+			  <button type="button" class="preset-btn" data-pan="4276 0000 0000 6667">Fraud</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="cardNumber">Card Number</label>
+            <input type="text" id="cardNumber" value="4276 0000 0000 1007" maxlength="19" />
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cardExpiry">Expiry</label>
+              <input type="text" id="cardExpiry" value="12/28" maxlength="5" />
+            </div>
+            <div class="form-group">
+              <label for="cardCvv">CVV</label>
+              <input type="password" id="cardCvv" value="777" maxlength="3" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Order Details -->
+        <div class="form-row">
+          <div class="form-group">
+            <label for="orderId">Order ID</label>
+            <div class="input-with-btn">
+              <input type="text" id="orderId" value="ORD-1001" />
+              <button type="button" class="btn btn-icon" id="btnNewOrder" title="Generate new Order ID">↻</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="orderAmount">Amount (USD)</label>
+            <input type="number" id="orderAmount" value="150.00" step="0.01" min="1" />
+          </div>
+        </div>
+
+        <!-- Security / Negative Test Toggle -->
+        <label class="checkbox-row">
+          <input type="checkbox" id="tamperSignature" />
+          <span>Corrupt <code>X-Signature</code> (Simulate 401 Auth Error)</span>
+        </label>
+
+        <!-- Outgoing Request Preview -->
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>OUTGOING REQUEST PREVIEW</span>
+            <span class="tag-method">POST /api/v1/payments</span>
+          </div>
+          <pre id="merchantRequestPreview">{
+  "status": "ready_to_sign"
+}</pre>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="action-stack">
+          <button type="button" class="btn btn-primary" id="btnPay">Pay Now</button>
+          <button type="button" class="btn btn-secondary" id="btnRetryDuplicate">Retry Same Order ID (Test 409)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUMN 2: PAYMENT GATEWAY (CORE, LEDGER & LOGS) -->
+    <section class="panel panel-gateway">
+      <div class="panel-header">
+        <span class="step-tag">02</span>
+        <h2>PAYMENT GATEWAY &amp; LOG EXPLORER</h2>
+      </div>
+
+      <div class="panel-body">
+        <!-- Gateway Security & Validation Pipeline -->
+        <div class="checks-bar">
+          <div class="check-pill" id="checkHmac">
+            <span class="check-dot"></span>
+            <span>HMAC-SHA256</span>
+          </div>
+          <div class="check-pill" id="checkIdempotency">
+            <span class="check-dot"></span>
+            <span>Idempotency</span>
+          </div>
+		  <div class="check-pill" id="checkLuhn">
+            <span class="check-dot"></span>
+            <span>Luhn Check</span>
+          </div>
+		  <div class="check-pill" id="checkRisk">
+		    <span class="check-dot"></span>
+			<span>Risk &amp; Limits</span>
+		  </div>
+          <div class="check-pill" id="checkRoute">
+            <span class="check-dot"></span>
+            <span>Provider Route</span>
+          </div>
+        </div>
+
+        <!-- Transactions Ledger -->
+        <div class="sub-block">
+          <div class="sub-block-header">
+            <span>GATEWAY LEDGER (TRANSACTIONS)</span>
+            <span class="hint-text">Click row to filter logs</span>
+          </div>
+          <div class="table-wrapper">
+            <table class="tx-table">
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Trace ID</th>
+                </tr>
+              </thead>
+              <tbody id="txTableBody">
+                <tr class="empty-row">
+                  <td colspan="4">No transactions yet. Submit a payment on the left.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Live Log Explorer -->
+        <div class="sub-block logs-block">
+          <div class="sub-block-header">
+            <span>LIVE LOG EXPLORER (JSON / TRACE)</span>
+            <div class="log-filter">
+              <input type="text" id="logFilterInput" placeholder="Filter by X-Trace-Id..." />
+              <button type="button" class="btn btn-icon" id="btnClearFilter" title="Clear filter">×</button>
+            </div>
+          </div>
+          <div class="log-stream" id="logStream">
+            <div class="log-empty">System initialized. Waiting for incoming traffic...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUMN 3: PAYMENT PROVIDER (BANK SIMULATOR) -->
+    <section class="panel panel-provider">
+      <div class="panel-header">
+        <span class="step-tag">03</span>
+        <h2>PAYMENT PROVIDER (BANK)</h2>
+      </div>
+
+      <div class="panel-body">
+        <p class="panel-desc">Select how the upstream bank/provider should respond to the next gateway request:</p>
+
+        <!-- Provider Scenario Selector -->
+        <div class="scenario-list" id="providerScenarios">
+          <label class="scenario-item active">
+            <input type="radio" name="providerMode" value="SUCCESS" checked />
+            <div class="scenario-info">
+              <div class="scenario-title">
+                <span>Approved Payment</span>
+                <span class="http-badge http-200">200 OK</span>
+              </div>
+              <span class="scenario-sub">Instant synchronous authorization</span>
+            </div>
+          </label>
+
+          <label class="scenario-item">
+            <input type="radio" name="providerMode" value="INSUFFICIENT_FUNDS" />
+            <div class="scenario-info">
+              <div class="scenario-title">
+                <span>Insufficient Funds</span>
+                <span class="http-badge http-402">402 DECLINED</span>
+              </div>
+              <span class="scenario-sub">Card balance is too low</span>
+            </div>
+          </label>
+
+          <label class="scenario-item">
+            <input type="radio" name="providerMode" value="3DS_FAILED" />
+            <div class="scenario-info">
+              <div class="scenario-title">
+                <span>3-D Secure Failed</span>
+                <span class="http-badge http-403">403 DECLINED</span>
+              </div>
+              <span class="scenario-sub">Customer failed 3DS authentication</span>
+            </div>
+          </label>
+
+          <label class="scenario-item">
+            <input type="radio" name="providerMode" value="ASYNC_WEBHOOK" />
+            <div class="scenario-info">
+              <div class="scenario-title">
+                <span>Async Processing + Webhook</span>
+                <span class="http-badge http-202">202 PENDING</span>
+              </div>
+              <span class="scenario-sub">Returns Pending, sends POST callback in 3s</span>
+            </div>
+          </label>
+
+          <label class="scenario-item">
+            <input type="radio" name="providerMode" value="TIMEOUT" />
+            <div class="scenario-info">
+              <div class="scenario-title">
+                <span>Provider Network Timeout</span>
+                <span class="http-badge http-504">504 TIMEOUT</span>
+              </div>
+              <span class="scenario-sub">Upstream bank did not respond in time</span>
+            </div>
+          </label>
+        </div>
+
+        <!-- Provider Raw Response Preview -->
+        <div class="code-box provider-response-box">
+          <div class="code-box-header">
+            <span>LAST PROVIDER RESPONSE</span>
+            <span class="tag-method" id="providerHttpTag">IDLE</span>
+          </div>
+          <pre id="providerResponsePreview">{
+  "info": "Waiting for gateway request..."
+}</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
